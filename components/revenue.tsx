@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useState} from "react";
 
-const seed = [
+const seed = [{"brand":"FireComplianceUK","org":"East of England Ambulance Service NHS Trust","kind":"Buyer request","evidence":"Secondary listing 26-T16 reports fire door repairs across six counties, deadline noon 6 January. Official notice not verified.","next":"Check Find a Tender 114318-2026 for changes, BM TRADA and subcontract rules. Only a qualified provider should consider bidding.","seen":"2026-12-24","due":"2027-01-06","url":"https://doorsha.co.uk/fire-door-tenders/"},
   {
     "brand": "Bubble Leisure",
     "org": "Babergh & Mid Suffolk HAF",
