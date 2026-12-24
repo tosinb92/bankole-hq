@@ -267,41 +267,39 @@ export default function Revenue({feedVersion=0,limited=false,portfolio=false}:{f
  const date=(v:string)=>new Date(v+"T12:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"Europe/London"});
  const money=(v:number)=>v.toLocaleString("en-GB",{style:"currency",currency:"GBP",minimumFractionDigits:0,maximumFractionDigits:2});
  const sum=(k:"cash"|"cost")=>scope.reduce((n,x)=>n+Number(x[k]),0);
- const verified=(x:Row)=>x.brand!=="Tosin Bankole"&&x.evidence.startsWith("Verified signal · ")&&!expired(x);
+ const verified=(x:Row)=>x.kind==="Buyer request"&&x.evidence.startsWith("Confirmed buyer · ")&&!expired(x);
  const daily=(x:Row)=>verified(x)&&x.seen===today;
- const total=rows.filter(daily).length;
+
  const channels=brands.map(b=>({b,n:rows.filter(x=>x.brand===b&&daily(x)).length})).sort((a,b)=>b.n-a.n);
- const [more,expand]=useState(false);
- const matches=(x:Row,v:string)=>!v||(v==="Today"&&daily(x))||(v==="Buyer"&&verified(x)&&x.kind==="Buyer request")||(v==="Routes"&&verified(x)&&["Partner","Application"].includes(x.kind))||v===x.stage||(v==="Due"&&late(x))||(v==="Deadline"&&active(x)&&x.due&&!expired(x));
+
+ const matches=(x:Row,v:string)=>!v||(v==="Today"&&daily(x))||(v==="Buyer"&&verified(x)&&x.kind==="Buyer request")||(v==="Routes"&&!expired(x)&&["Partner","Application"].includes(x.kind))||v===x.stage||(v==="Due"&&late(x))||(v==="Deadline"&&active(x)&&x.due&&!expired(x));
  const list=scope.filter(x=>matches(x,stage)&&[x.brand,x.org,x.kind,x.evidence].join(" ").toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>rank(a)-rank(b)||a.due.localeCompare(b.due));
- const priorities=list.filter(x=>active(x)&&!expired(x)).slice(0,3);
+ const priorities=list.filter(x=>active(x)&&!expired(x)&&(late(x)||verified(x))).slice(0,3);
  const last=Math.max(0,Math.ceil(list.length/10)-1),index=Math.min(page,last);
  function choose(v:string){filter(v);go(0);toggle(true)}
  function reset(){select("");search("");choose("")}
- if(portfolio&&!open)return <section className="bq"><div className="bqLine"><b>Sales coverage · {brands.length} businesses</b><span role="status">{sync}</span></div><p>Select a business to review opportunities. Counts include research and saved records.</p><div className="hqPortfolio">{channels.map(({b,n})=>{const pool=rows.filter(x=>x.brand===b);return <button key={b} onClick={()=>{select(b);search("");choose("")}}><span>{b}</span><strong>{pool.length}</strong><em>{n} qualified today · {pool.filter(late).length} follow-ups due</em><progress value={pool.length} max={Math.max(1,...brands.map(k=>rows.filter(x=>x.brand===k).length))}/></button>})}</div></section>; return <section className="bq" aria-label="Commercial operations">
+ if(portfolio&&!open)return <section className="bq"><div className="bqLine"><b>Sales coverage · {brands.length} businesses</b><span role="status">{sync}</span></div><p>Select a business to review opportunities. Counts include research and saved records.</p><div className="hqPortfolio">{channels.map(({b,n})=>{const pool=rows.filter(x=>x.brand===b);return <button key={b} onClick={()=>{select(b);search("");choose("")}}><span>{b}</span><strong>{pool.length}</strong><em>{n} public buyers today · {pool.filter(late).length} follow-ups due</em><progress value={pool.length} max={Math.max(1,...brands.map(k=>rows.filter(x=>x.brand===k).length))}/></button>})}</div></section>; return <section className="bq" aria-label="Commercial operations">
  <div className="bqTop"><div><small>BANKOLE HQ / SALES</small><h2>Commercial operations</h2></div>
  <button className="bqMain" aria-expanded={open} onClick={()=>toggle(!open)}>{portfolio?"All businesses ←":open?"Hide queue −":"View queue →"}</button></div>
  <div className="bqLine"><span role="status">{sync}</span><div><button onClick={()=>{report("Checking feed…");retry(refresh+1)}}>Sync now</button>{" "}<button aria-expanded={privateView} onClick={()=>showPrivate(!privateView)}>{privateView?"Hide private inbox":"Private inbox"}</button></div></div>
- {privateView&&<div><p>Incoming records from seven connected sources. Sign in with your Google account to view the restricted register. If the preview is blocked, <a href={sheet+"/edit"} target="_blank" rel="noreferrer">open the inbox in Google Sheets ↗</a>.</p>
+ {privateView&&<div><p>Daily targets, verified buyers and seven inbound sources. Sign in with your Google account to view the restricted register. If the preview is blocked, <a href={sheet+"/edit"} target="_blank" rel="noreferrer">open the inbox in Google Sheets ↗</a>.</p>
  <iframe title="Restricted inbound register" referrerPolicy="no-referrer" src={sheet+"/preview"} style={{width:"100%",height:"46vh",border:"1px solid #dae8f3",borderRadius:12}}/></div>}
- <div className="hqTarget"><div><small>DAILY QUALIFICATION · UK</small><h3>{total} <span>/ 100</span></h3><progress aria-label="Daily lead target" value={Math.min(total,100)} max={100}/><p>{total>=100?"Daily target met":(100-total)+" more needed"} · All businesses</p>
- <button onClick={()=>{select("");search("");choose("Today")}}>See today’s leads →</button></div>
- <div><div className="hqBy"><b>New by business</b><button onClick={()=>expand(!more)}>{more?"Show less":"All 14"}</button></div>
- {channels.slice(0,more?14:4).map(({b,n})=><button key={b} className="hqBar" onClick={()=>{select(b);search("");choose("Today")}}><span>{b}</span><progress max={channels[0].n||1} value={n}/><b>{n}</b></button>)}</div></div>
- <div className="bqStats">{[["","All records"],["Buyer","Buyer requests"],["Routes","Open invitations"],["Due","Follow-ups due"]].map(([v,label])=><button key={v} aria-pressed={stage===v} onClick={()=>{search("");choose(v)}}><strong>{scope.filter(x=>matches(x,v)).length}</strong>{label}</button>)}</div>
- <p className="hqNote">Qualified means a current, evidenced opportunity with a contact route. Includes supplier applications, vacancies and partner invitations. Media invitations are excluded. Buyer requests are counted separately.</p><div className="bqLine"><span>{brand||brands.length+" businesses"} · {scope.filter(x=>x.stage==="Won").length} won</span><span>{money(sum("cash"))} collected · {money(sum("cash")-sum("cost"))} after costs</span></div>
+ <div className="hqTarget"><div><small>DAILY BUYER TARGET</small><h3>100 <span>/ day</span></h3><p>7 per business plus 2 rotating places</p><a style={{color:"white"}} href={sheet+"/edit#gid=21584764"} target="_blank" rel="noreferrer">View private progress ↗</a></div>
+ <div><h2>Verified buyers</h2><p>Open the private register for buyer names, contact checks, outreach and follow-ups. Sign in with the owner Google account.</p><a href={sheet+"/edit#gid=21584763"} target="_blank" rel="noreferrer">Open buyer register ↗</a></div></div>
+  <div className="bqStats">{[["","Research records"],["Buyer","Confirmed public buyers"],["Routes","Open invitations"],["Due","Follow-ups due"]].map(([v,label])=><button key={v} aria-pressed={stage===v} onClick={()=>{search("");choose(v)}}><strong>{scope.filter(x=>matches(x,v)).length}</strong>{label}</button>)}</div>
+ <p className="hqNote">This research list is separate from the daily buyer count. Supplier invitations, job vacancies and general enquiries do not count as verified buyers.</p><div className="bqLine"><span>{brand||brands.length+" businesses"} · {scope.filter(x=>x.stage==="Won").length} won</span><span>{money(sum("cash"))} collected · {money(sum("cash")-sum("cost"))} after costs</span></div>
  {!open&&<div className="hqNext">
  <small>Priority actions · {brand||"All businesses"}</small>
  {priorities.map(x=><button key={id(x)} className="hqTask" onClick={()=>{pick(id(x));modal.current?.showModal()}}>
  <span><b>{x.org}</b><em>{x.brand}</em></span><span className="hqWhen">{late(x)?"Follow up":x.due?date(x.due):x.kind}</span><span className="hqWhat">{x.next}</span><span aria-hidden>›</span></button>)}
- {!priorities.length&&<p>No open actions match your filters.</p>}
+ {!priorities.length&&<p>No confirmed public buyer actions due. Check the private register for direct enquiries.</p>}
  </div>}
  {limited&&<details style={{marginTop:16}}><summary>About this view</summary><p>Public prospects and browser-saved edits are shown here. Private source records are in Private inbox. The original HQ database is offline, so any tasks and deals below are from the last successful refresh.</p></details>}
  {open&&<>
  <div className="bqFilter">
  <input type="search" aria-label="Search records" placeholder="Search company or service" value={query} onChange={e=>{search(e.target.value);go(0)}}/>
  <select aria-label="Business" value={brand} onChange={e=>{select(e.target.value);go(0)}}><option value="">All businesses</option>{brands.map(b=><option key={b}>{b}</option>)}</select>
- <select aria-label="Stage" value={stage} onChange={e=>choose(e.target.value)}><option value="">All stages</option><option value="Today">Qualified today</option><option value="Buyer">Buyer requests</option><option value="Routes">Open invitations</option><option value="Due">Follow-ups due</option><option value="Deadline">Open deadlines</option>{stages.map(b=><option key={b}>{b}</option>)}</select>
+ <select aria-label="Stage" value={stage} onChange={e=>choose(e.target.value)}><option value="">All stages</option><option value="Today">Public buyers today</option><option value="Buyer">Buyer requests</option><option value="Routes">Open invitations</option><option value="Due">Follow-ups due</option><option value="Deadline">Open deadlines</option>{stages.map(b=><option key={b}>{b}</option>)}</select>
  <button onClick={reset}>Reset</button></div>
  <div className="bqGrid bqLabels"><span>Organisation / Business</span><span>Opportunity</span><span>Stage</span><span>Next date</span><span/></div>
  {list.slice(index*10,index*10+10).map(x=>{
