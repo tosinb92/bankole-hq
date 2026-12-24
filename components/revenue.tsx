@@ -217,6 +217,8 @@ function catalog(batch?:Row[]):Promise<Row[]> {
  };
  })
 }
+const equipmentRoutes=new Set(["npd","modulabs","protolabs network","xometry europe","roslance","3dwk"]);
+const eligible=(x:{brand:string;org:string})=>x.brand!=="BAM Additive"||!equipmentRoutes.has(x.org.trim().toLowerCase());
 export default function Revenue({feedVersion=0,limited=false,portfolio=false}:{feedVersion?:number;limited?:boolean;portfolio?:boolean}={}){
  const [rows,set]=useState(initial),[brand,select]=useState(""),[stage,filter]=useState(""),[input,type]=useState(""),[msg,say]=useState(""),[ready,start]=useState(false);
  useEffect(()=>{try{set(merge(merge([],localStorage.getItem(storage)??"[]"),JSON.stringify(initial)));start(true)}catch{say("Stored queue unavailable. Export before leaving.")}},[]);
@@ -244,7 +246,7 @@ export default function Revenue({feedVersion=0,limited=false,portfolio=false}:{f
  append(batch);
  let cached=true;
  try{await catalog(batch)}catch{cached=false}
- if(!off)report("Public research · "+batch.length+" records across "+brands.length+" businesses · Checked "+new Date().toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/London"})+" UK"+(cached?"":" · Offline copy unavailable"));
+ if(!off)report("Public research · "+batch.filter(eligible).length+" records across "+brands.length+" businesses · Checked "+new Date().toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/London"})+" UK"+(cached?"":" · Offline copy unavailable"));
  }catch{if(!off)report("Feed unavailable · Showing saved research")}
  finally{busy=false}
  }
@@ -258,19 +260,19 @@ export default function Revenue({feedVersion=0,limited=false,portfolio=false}:{f
  const late=(r:Row)=>active(r)&&r.follow&&r.follow<=today;
  const expired=(r:Row)=>r.due&&r.due<today;
  const rank=(r:Row)=>!active(r)?9:late(r)?0:expired(r)?8:r.due?1:verified(r)?2:3;
- const scope=rows.filter(r=>!brand||r.brand===brand);
+ const eligibleRows=rows.filter(eligible); const scope=eligibleRows.filter(r=>!brand||r.brand===brand);
 
  const [query,search]=useState(""),[page,go]=useState(0),[key,pick]=useState(""),[open,toggle]=useState(false);
  const modal=useRef<HTMLDialogElement>(null);
  const id=(r:Row)=>JSON.stringify([r.brand,r.url]);
- const r=rows.find(x=>id(x)===key);
+ const r=eligibleRows.find(x=>id(x)===key);
  const date=(v:string)=>new Date(v+"T12:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"Europe/London"});
  const money=(v:number)=>v.toLocaleString("en-GB",{style:"currency",currency:"GBP",minimumFractionDigits:0,maximumFractionDigits:2});
  const sum=(k:"cash"|"cost")=>scope.reduce((n,x)=>n+Number(x[k]),0);
  const verified=(x:Row)=>x.kind==="Buyer request"&&x.evidence.startsWith("Confirmed buyer · ")&&!expired(x);
  const daily=(x:Row)=>verified(x)&&x.seen===today;
 
- const channels=brands.map(b=>({b,n:rows.filter(x=>x.brand===b&&daily(x)).length})).sort((a,b)=>b.n-a.n);
+ const channels=brands.map(b=>({b,n:eligibleRows.filter(x=>x.brand===b&&daily(x)).length})).sort((a,b)=>b.n-a.n);
 
  const matches=(x:Row,v:string)=>!v||(v==="Today"&&daily(x))||(v==="Buyer"&&verified(x)&&x.kind==="Buyer request")||(v==="Routes"&&!expired(x)&&["Partner","Application"].includes(x.kind))||v===x.stage||(v==="Due"&&late(x))||(v==="Deadline"&&active(x)&&x.due&&!expired(x));
  const list=scope.filter(x=>matches(x,stage)&&[x.brand,x.org,x.kind,x.evidence].join(" ").toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>rank(a)-rank(b)||a.due.localeCompare(b.due));
@@ -278,7 +280,7 @@ export default function Revenue({feedVersion=0,limited=false,portfolio=false}:{f
  const last=Math.max(0,Math.ceil(list.length/10)-1),index=Math.min(page,last);
  function choose(v:string){filter(v);go(0);toggle(true)}
  function reset(){select("");search("");choose("")}
- if(portfolio&&!open)return <section className="bq"><div className="bqLine"><b>Sales coverage · {brands.length} businesses</b><span role="status">{sync}</span></div><p>Select a business to review opportunities. Counts include research and saved records.</p><div className="hqPortfolio">{channels.map(({b,n})=>{const pool=rows.filter(x=>x.brand===b);return <button key={b} onClick={()=>{select(b);search("");choose("")}}><span>{b}</span><strong>{pool.length}</strong><em>{n} public buyers today · {pool.filter(late).length} follow-ups due</em><progress value={pool.length} max={Math.max(1,...brands.map(k=>rows.filter(x=>x.brand===k).length))}/></button>})}</div></section>; return <section className="bq" aria-label="Commercial operations">
+ if(portfolio&&!open)return <section className="bq"><div className="bqLine"><b>Sales coverage · {brands.length} businesses</b><span role="status">{sync}</span></div><p>Select a business to review opportunities. Counts include research and saved records.</p><div className="hqPortfolio">{channels.map(({b,n})=>{const pool=eligibleRows.filter(x=>x.brand===b);return <button key={b} onClick={()=>{select(b);search("");choose("")}}><span>{b}</span><strong>{pool.length}</strong><em>{n} public buyers today · {pool.filter(late).length} follow-ups due</em><progress value={pool.length} max={Math.max(1,...brands.map(k=>eligibleRows.filter(x=>x.brand===k).length))}/></button>})}</div></section>; return <section className="bq" aria-label="Commercial operations">
  <div className="bqTop"><div><small>BANKOLE HQ / SALES</small><h2>Commercial operations</h2></div>
  <button className="bqMain" aria-expanded={open} onClick={()=>toggle(!open)}>{portfolio?"All businesses ←":open?"Hide queue −":"View queue →"}</button></div>
  <div className="bqLine"><span role="status">{sync}</span><div><button onClick={()=>{report("Checking feed…");retry(refresh+1)}}>Sync now</button>{" "}<button aria-expanded={privateView} onClick={()=>showPrivate(!privateView)}>{privateView?"Hide private inbox":"Private inbox"}</button></div></div>
@@ -286,6 +288,7 @@ export default function Revenue({feedVersion=0,limited=false,portfolio=false}:{f
  <iframe title="Restricted inbound register" referrerPolicy="no-referrer" src={sheet+"/preview"} style={{width:"100%",height:"46vh",border:"1px solid #dae8f3",borderRadius:12}}/></div>}
  <div className="hqTarget"><div><small>DAILY BUYER TARGET</small><h3>100 <span>/ day</span></h3><p>7 per business plus 2 rotating places</p><a style={{color:"white"}} href={sheet+"/edit#gid=21584764"} target="_blank" rel="noreferrer">View private progress ↗</a></div>
  <div><h2>Verified buyers</h2><p>Open the private register for buyer names, contact checks, outreach and follow-ups. Sign in with the owner Google account.</p><a href={sheet+"/edit#gid=21584763"} target="_blank" rel="noreferrer">Open buyer register ↗</a></div></div>
+  {brand==="BAM Additive"&&<p>Only review buyer requests that allow outsourced production. Confirm a production partner before quoting.</p>}
   <div className="bqStats">{[["","Research records"],["Buyer","Confirmed public buyers"],["Routes","Open invitations"],["Due","Follow-ups due"]].map(([v,label])=><button key={v} aria-pressed={stage===v} onClick={()=>{search("");choose(v)}}><strong>{scope.filter(x=>matches(x,v)).length}</strong>{label}</button>)}</div>
  <p className="hqNote">This research list is separate from the daily buyer count. Supplier invitations, job vacancies and general enquiries do not count as verified buyers.</p><div className="bqLine"><span>{brand||brands.length+" businesses"} · {scope.filter(x=>x.stage==="Won").length} won</span><span>{money(sum("cash"))} collected · {money(sum("cash")-sum("cost"))} after costs</span></div>
  {!open&&<div className="hqNext">
