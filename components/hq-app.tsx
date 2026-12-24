@@ -8,6 +8,7 @@ import SkillsLibrary from "@/components/skills-library";
 import AstraControl from "@/components/astra-control";
 import ContentBank from "@/components/content-bank";
 import HQNavigation from "@/components/hq-navigation";
+import CommercialQueue from "@/components/revenue";
 import TodayDashboard from "@/components/today-dashboard";
 import { aiJobs, pricingRules as seededRules, skills, ventures } from "@/lib/demo-data";
 import { calculateEntitlement } from "@/lib/entitlement";
@@ -62,7 +63,7 @@ export default function HQApp() {
     <HQNavigation active={venture?"Businesses":view} onNavigate={target=>{setView(target);setVenture(null)}}/>
     <section className="content">{(venture||view!=="Today")&&<header className="hq-page-heading"><div><p className="eyebrow">YOUR WORKSPACE</p><h1>{venture??view}</h1><p className="page-purpose">{venture?"Your priorities and tools for this business.":view==="Businesses"?"Choose where you want to focus.":view==="Intelligence"?"Find the evidence. Choose the next move.":"Turn an idea into something ready to use."}</p></div><a className="quiet" href="/revenue-engine">Open sales actions ↗</a></header>}
       {venture && (venture === "Bubble Leisure" ? <BusinessControl name={venture} setView={setView} setVenture={setVenture}/> : venture === "Bankole & Associates" ? <BusinessControl name={venture} setView={setView} setVenture={setVenture}/> : venture === "FireComplianceUK" ? <BusinessControl name={venture} setView={setView} setVenture={setVenture}/> : venture === "Brilliant AI Automation" ? <BusinessControl name={venture} setView={setView} setVenture={setVenture}/> : <section className="panel"><p className="eyebrow">{venture}</p><h2>Move this business forward.</h2><p>Review its recorded opportunities, follow-ups and next actions.</p><a className="primary" href={"/revenue-engine?business="+encodeURIComponent(venture)}>Open sales actions →</a></section>)}
-      {!venture && view === "Today" && <><TodayDashboard openBusiness={setVenture} openCreate={(brand,objective) => {setCreateRequest(brand&&objective?{brand,objective}:null);setView("Create")}} openIntelligence={() => setView("Intelligence")}/><details className="hq-assistant-disclosure"><summary>Need something else? Ask HQ <span>+</span></summary><AskHQ openCreate={() => setView("Create")}/></details></>}
+      {!venture && view === "Today" && <><CommercialQueue/><TodayDashboard openBusiness={setVenture} openCreate={(brand,objective) => {setCreateRequest(brand&&objective?{brand,objective}:null);setView("Create")}} openIntelligence={() => setView("Intelligence")}/><details className="hq-assistant-disclosure"><summary>Need something else? Ask HQ <span>+</span></summary><AskHQ openCreate={() => setView("Create")}/></details></>}
       {!venture && view === "Create" && <><ContentBank initialBrand={createRequest?.brand} initialObjective={createRequest?.objective} onMake={(brand,title,brief)=>{sessionStorage.setItem("bankole-hq:create-handoff",JSON.stringify({venture:brand,project:title,skill:"Content Bank",output:brief,sourceEvidence:"Generated from the approved Content Bank brief"}));setCreateRequest({brand,objective:brief});}}/><CreativeStudio/></>}
        
       {!venture && view === "Businesses" && <Ventures setVenture={setVenture}/>} 
