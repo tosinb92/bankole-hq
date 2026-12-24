@@ -288,6 +288,14 @@ export default function Revenue({feedVersion=0,limited=false,portfolio=false}:{f
  <iframe title="Restricted inbound register" referrerPolicy="no-referrer" src={sheet+"/preview"} style={{width:"100%",height:"46vh",border:"1px solid #dae8f3",borderRadius:12}}/></div>}
  <div className="hqTarget"><div><small>DAILY BUYER TARGET</small><h3>100 <span>/ day</span></h3><p>7 per business plus 2 rotating places</p><a style={{color:"white"}} href={sheet+"/edit#gid=21584764"} target="_blank" rel="noreferrer">View private progress ↗</a></div>
  <div><h2>Verified buyers</h2><p>Open the private register for buyer names, contact checks, outreach and follow-ups. Sign in with the owner Google account.</p><a href={sheet+"/edit#gid=21584763"} target="_blank" rel="noreferrer">Open buyer register ↗</a></div></div>
+ <section className="hqActions" aria-label="Take action">
+  <div><small>TURN RESEARCH INTO SALES</small><h2>Choose your next action</h2><p>Open the private buyer register to check verified contacts, prepare outreach and record follow-ups. Refresh public signals when you want to look for new opportunities.</p></div>
+  <div className="hqActionButtons">
+   <a className="bqMain" href={sheet+"/edit#gid=21584763"} target="_blank" rel="noreferrer">Review buyers and outreach ↗</a>
+   <a href={sheet+"/edit#gid=21584764"} target="_blank" rel="noreferrer">Check today’s progress ↗</a>
+   <button onClick={()=>{report("Refreshing public signals…");retry(refresh+1)}}>Refresh opportunities</button>
+  </div>
+ </section>
   {brand==="BAM Additive"&&<p>Only review buyer requests that allow outsourced production. Confirm a production partner before quoting.</p>}
   <div className="bqStats">{[["","Research records"],["Buyer","Confirmed public buyers"],["Routes","Open invitations"],["Due","Follow-ups due"]].map(([v,label])=><button key={v} aria-pressed={stage===v} onClick={()=>{search("");choose(v)}}><strong>{scope.filter(x=>matches(x,v)).length}</strong>{label}</button>)}</div>
  <p className="hqNote">This research list is separate from the daily buyer count. Supplier invitations, job vacancies and general enquiries do not count as verified buyers.</p><div className="bqLine"><span>{brand||brands.length+" businesses"} · {scope.filter(x=>x.stage==="Won").length} won</span><span>{money(sum("cash"))} collected · {money(sum("cash")-sum("cost"))} after costs</span></div>
