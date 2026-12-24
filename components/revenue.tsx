@@ -1,6 +1,7 @@
 "use client";
-import {useEffect,useState} from "react";
+import {useEffect,useState,useRef} from "react";
 
+import "./commercial.css";
 const seed = [{"brand":"FireComplianceUK","org":"East of England Ambulance Service NHS Trust","kind":"Buyer request","evidence":"Secondary listing 26-T16 reports fire door repairs across six counties, deadline noon 6 January. Official notice not verified.","next":"Check Find a Tender 114318-2026 for changes, BM TRADA and subcontract rules. Only a qualified provider should consider bidding.","seen":"2026-12-24","due":"2027-01-06","url":"https://doorsha.co.uk/fire-door-tenders/"},
   {
     "brand": "Bubble Leisure",
@@ -213,29 +214,59 @@ export default function Revenue(){
  const expired=(r:Row)=>r.due&&r.due<today;
  const rank=(r:Row)=>!active(r)?9:late(r)?0:expired(r)?8:r.due?1:["Buyer request","Application"].includes(r.kind)?2:3;
  const scope=rows.filter(r=>!brand||r.brand===brand);
- const show=scope.filter(r=>!stage||r.stage===stage||(stage==="Due"&&late(r))).sort((a,b)=>rank(a)-rank(b)||a.due.localeCompare(b.due));
- const sum=(key:"cash"|"cost")=>scope.reduce((n,r)=>n+Number(r[key]),0);
- return <details className="panel sales"><summary style={{cursor:"pointer",fontWeight:700}}>Commercial operations · {brands.length} brands · {rows.filter(late).length} follow-ups due</summary>
- <p>Research queue · Public sources only. No messages sent. Private edits stay on this browser profile. Use a trusted device and export before clearing data.</p>
- <div style={{display:"flex",gap:12,flexWrap:"wrap"}}>
- <select aria-label="Business" value={brand} onChange={e=>select(e.target.value)}><option value="">All businesses</option>{brands.map(b=><option key={b}>{b}</option>)}</select>
- <select aria-label="Stage filter" value={stage} onChange={e=>filter(e.target.value)}><option value="">All stages</option>{["Due",...stages].map(b=><option key={b}>{b}</option>)}</select>
+
+ const [query,search]=useState(""),[page,go]=useState(0),[key,pick]=useState(""),[open,toggle]=useState(false);
+ const modal=useRef<HTMLDialogElement>(null);
+ const id=(r:Row)=>JSON.stringify([r.brand,r.url]);
+ const r=rows.find(x=>id(x)===key);
+ const date=(v:string)=>new Date(v+"T12:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"Europe/London"});
+ const money=(v:number)=>v.toLocaleString("en-GB",{style:"currency",currency:"GBP",minimumFractionDigits:0,maximumFractionDigits:2});
+ const sum=(k:"cash"|"cost")=>scope.reduce((n,x)=>n+Number(x[k]),0);
+ const matches=(x:Row,v:string)=>!v||v===x.stage||(v==="Due"&&late(x))||(v==="Deadline"&&active(x)&&x.due&&!expired(x));
+ const list=scope.filter(x=>matches(x,stage)&&[x.brand,x.org,x.kind,x.evidence].join(" ").toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>rank(a)-rank(b)||a.due.localeCompare(b.due));
+ const last=Math.max(0,Math.ceil(list.length/5)-1),index=Math.min(page,last);
+ function choose(v:string){filter(v);go(0);toggle(true)}
+ function reset(){select("");search("");choose("")}
+ return <section className="bq" aria-label="Commercial operations">
+ <div className="bqTop"><div><small>BANKOLE HQ / SALES</small><h2>Commercial operations</h2></div>
+ <button className="bqMain" aria-expanded={open} onClick={()=>toggle(!open)}>{open?"Hide queue −":"View queue →"}</button></div>
+ <div className="bqStats">{[["","All records"],["Review","To review"],["Deadline","Open deadlines"],["Due","Follow-ups due"]].map(([v,label])=><button key={v} aria-pressed={stage===v} onClick={()=>{search("");choose(v)}}><strong>{scope.filter(x=>matches(x,v)).length}</strong>{label}</button>)}</div>
+ <div className="bqLine"><span>{brand||brands.length+" businesses"} · {scope.filter(x=>x.stage==="Won").length} won</span><span>{money(sum("cash"))} collected · {money(sum("cash")-sum("cost"))} after costs</span></div>
+ {open&&<>
+ <div className="bqFilter">
+ <input type="search" aria-label="Search records" placeholder="Search company or service" value={query} onChange={e=>{search(e.target.value);go(0)}}/>
+ <select aria-label="Business" value={brand} onChange={e=>{select(e.target.value);go(0)}}><option value="">All businesses</option>{brands.map(b=><option key={b}>{b}</option>)}</select>
+ <select aria-label="Stage" value={stage} onChange={e=>choose(e.target.value)}><option value="">All stages</option><option value="Due">Follow-ups due</option><option value="Deadline">Open deadlines</option>{stages.map(b=><option key={b}>{b}</option>)}</select>
+ <button onClick={reset}>Reset</button></div>
+ <div className="bqGrid bqLabels"><span>Organisation / Business</span><span>Opportunity</span><span>Stage</span><span>Next date</span><span/></div>
+ {list.slice(index*5,index*5+5).map(x=>{
+ const follow=active(x)&&x.follow&&(!x.due||expired(x)||x.follow<=x.due);
+ return <button key={id(x)} className="bqGrid bqItem" onClick={()=>{pick(id(x));modal.current?.showModal()}}>
+ <span><b>{x.org}</b><em>{x.brand}</em></span><span>{x.kind==="Fit"?"Potential fit":x.kind}</span>
+ <span><i data-won={x.stage==="Won"}>{x.stage}</i></span>
+ <span className={late(x)||expired(x)?"bqAlert":""}>{follow?"Follow up":x.due?(expired(x)?"Expired":"Deadline"):"No date"}<em>{follow?date(x.follow):x.due?date(x.due):""}</em></span><span aria-hidden>›</span></button>})}
+ {!list.length&&<p>No matching records. Reset the filters to see all businesses.</p>}
+ <div className="bqLine"><span>{list.length?index*5+1:0}–{Math.min(list.length,index*5+5)} of {list.length} records</span><div><button disabled={!index} onClick={()=>go(index-1)}>Previous</button> <button disabled={index>=last} onClick={()=>go(index+1)}>Next</button></div></div>
+ <p>Saved on this browser only. No outreach is sent from this queue.</p>
+ <details><summary>Import &amp; backup</summary>
  <button onClick={()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(rows)],{type:"application/json"}));a.download="HQ-"+today+".json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}}>Export all</button>
- </div>
- <p>{scope.length} records · {scope.filter(r=>r.stage==="Won").length} won · £{sum("cash").toFixed(2)} collected · £{(sum("cash")-sum("cost")).toFixed(2)} after recorded costs</p>
- <details><summary>Import research or restore a backup</summary>
+ 
  <p>Paste a JSON array. Existing organisation or source within the same brand wins. Required fields include brand, org, kind, evidence, next, url, seen and due (empty if unknown).</p>
  <textarea aria-label="Paste records" value={input} onChange={e=>type(e.target.value)}/>
  <button onClick={()=>{try{const d=merge(rows,input);save(d);type("")}catch{say("Invalid batch. Nothing imported.")}}}>Add new records</button>
  <button onClick={()=>{try{const d=merge([],input);if(d.length&&window.confirm("Replace all local progress with this backup?")){save(merge(d,JSON.stringify(initial)));type("")}}catch{say("Invalid backup. Nothing changed.")}}}>Restore backup</button></details>
- <small role="status">{msg}</small>
- <div style={{maxHeight:"65vh",overflow:"auto"}}>{!show.length&&<p>No matching records.</p>}{show.map(r=><article key={r.brand+r.url} style={{borderTop:"1px solid #8899aa66",padding:"18px 0"}}>
- <small>{r.brand} · {r.kind} · Seen {r.seen} {r.due&&" · "+(expired(r)?"Expired ":"Deadline ")+r.due} {late(r)&&" · FOLLOW UP"}</small>
- <h3>{r.org}</h3><p>{r.evidence} <a href={r.url} target="_blank" rel="noreferrer">Source ↗</a></p>
- <p>{r.next}</p>
- <div style={{display:"flex",flexWrap:"wrap",gap:12}}>
- <select aria-label={"Stage for "+r.org} value={r.stage} onChange={e=>update(r,{stage:e.target.value})}>{stages.map(s=><option key={s}>{s}</option>)}</select>
- <label>Follow up <input type="date" value={r.follow} onChange={e=>update(r,{follow:e.target.value})}/></label>
- {(["cash","cost"] as const).map(k=><label key={k}>{k==="cash"?"Collected":"Cost"} £ <input style={{width:90}} inputMode="decimal" value={r[k]} onChange={e=>{if(/^\d+(\.\d{0,2})?$|^$/.test(e.target.value))update(r,{[k]:e.target.value})}} onBlur={()=>{if(r[k].endsWith("."))update(r,{[k]:r[k]+"00"})}}/></label>)}
- </div></article>)}</div></details>
+ 
+ <div role="status">{msg}</div></>}
+ <dialog ref={modal} aria-label="Opportunity details" onClose={()=>pick("")}>
+ <div className="bqLine"><small>{r?.brand}</small><button onClick={()=>modal.current?.close()}>Close ×</button></div>
+ {r&&<><h2>{r.org}</h2><p>{r.kind} · Found {date(r.seen)} {r.due&&" · "+(expired(r)?"Expired ":"Deadline ")+date(r.due)}</p>
+ <div className="bqAction"><b>Next step</b><p>{r.next}</p></div>
+ <p>{r.evidence}</p><a href={r.url} target="_blank" rel="noreferrer">Check source ↗</a>
+ <div className="bqEdit">
+ <label>Sales stage<select value={r.stage} onChange={e=>update(r,{stage:e.target.value})}>{stages.map(v=><option key={v}>{v}</option>)}</select></label>
+ <label>Follow up<input type="date" value={r.follow} onChange={e=>update(r,{follow:e.target.value})}/></label>
+ {(["cash","cost"] as const).map(k=><label key={k}>{k==="cash"?"Collected":"Cost"} £ <input placeholder="0.00" inputMode="decimal" value={r[k]} onChange={e=>{if(/^\d+(\.\d{0,2})?$|^$/.test(e.target.value))update(r,{[k]:e.target.value})}} onBlur={()=>{if(r[k].endsWith("."))update(r,{[k]:r[k]+"00"})}}/></label>)}
+ 
+ </div><div className="bqLine"><span role="status">{msg||"Changes save in this browser"}</span><button className="bqMain" onClick={()=>modal.current?.close()}>Done</button></div></>}
+ </dialog></section>
 }
