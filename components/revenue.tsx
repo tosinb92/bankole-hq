@@ -217,7 +217,7 @@ function catalog(batch?:Row[]):Promise<Row[]> {
  };
  })
 }
-export default function Revenue(){
+export default function Revenue({feedVersion=0,limited=false}:{feedVersion?:number;limited?:boolean}={}){
  const [rows,set]=useState(initial),[brand,select]=useState(""),[stage,filter]=useState(""),[input,type]=useState(""),[msg,say]=useState(""),[ready,start]=useState(false);
  useEffect(()=>{try{set(merge(merge([],localStorage.getItem(storage)??"[]"),JSON.stringify(initial)));start(true)}catch{say("Stored queue unavailable. Export before leaving.")}},[]);
  function save(data:Row[]){
@@ -252,7 +252,7 @@ export default function Revenue(){
  const interval=setInterval(pull,900000);
  window.addEventListener("focus",pull);
  return ()=>{off=true;clearInterval(interval);window.removeEventListener("focus",pull)};
- },[refresh]);
+ },[refresh,feedVersion]);
  const today=new Date().toLocaleDateString("sv-SE",{timeZone:"Europe/London"});
  const active=(r:Row)=>!stages.slice(5).includes(r.stage);
  const late=(r:Row)=>active(r)&&r.follow&&r.follow<=today;
@@ -269,6 +269,7 @@ export default function Revenue(){
  const sum=(k:"cash"|"cost")=>scope.reduce((n,x)=>n+Number(x[k]),0);
  const matches=(x:Row,v:string)=>!v||v===x.stage||(v==="Due"&&late(x))||(v==="Deadline"&&active(x)&&x.due&&!expired(x));
  const list=scope.filter(x=>matches(x,stage)&&[x.brand,x.org,x.kind,x.evidence].join(" ").toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>rank(a)-rank(b)||a.due.localeCompare(b.due));
+ const priorities=list.filter(x=>active(x)&&!expired(x)).slice(0,3);
  const last=Math.max(0,Math.ceil(list.length/5)-1),index=Math.min(page,last);
  function choose(v:string){filter(v);go(0);toggle(true)}
  function reset(){select("");search("");choose("")}
@@ -280,6 +281,13 @@ export default function Revenue(){
  <iframe title="Restricted inbound register" referrerPolicy="no-referrer" src={sheet+"/preview"} style={{width:"100%",height:"46vh",border:"1px solid #dae8f3",borderRadius:12}}/></div>}
  <div className="bqStats">{[["","All records"],["Review","To review"],["Deadline","Open deadlines"],["Due","Follow-ups due"]].map(([v,label])=><button key={v} aria-pressed={stage===v} onClick={()=>{search("");choose(v)}}><strong>{scope.filter(x=>matches(x,v)).length}</strong>{label}</button>)}</div>
  <div className="bqLine"><span>{brand||brands.length+" businesses"} · {scope.filter(x=>x.stage==="Won").length} won</span><span>{money(sum("cash"))} collected · {money(sum("cash")-sum("cost"))} after costs</span></div>
+ {!open&&limited&&<div style={{marginTop:20}}>
+ <small>Next actions · {brand||"All businesses"}</small>
+ {priorities.map(x=><button key={id(x)} className="bqItem" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,width:"100%",textAlign:"left",marginTop:8,overflowWrap:"anywhere"}} onClick={()=>{pick(id(x));modal.current?.showModal()}}>
+ <span><b>{x.org}</b><em>{x.brand} · {x.kind}{late(x)?" · Follow-up due":x.due?" · Due "+date(x.due):""}</em><span>{x.next}</span></span><span aria-hidden>›</span></button>)}
+ {!priorities.length&&<p>No open actions match your filters.</p>}
+ </div>}
+ {limited&&<details style={{marginTop:16}}><summary>About this view</summary><p>Public prospects and browser-saved edits are shown here. Private source records are in Private inbox. The original HQ database is offline, so any tasks and deals below are from the last successful refresh.</p></details>}
  {open&&<>
  <div className="bqFilter">
  <input type="search" aria-label="Search records" placeholder="Search company or service" value={query} onChange={e=>{search(e.target.value);go(0)}}/>
