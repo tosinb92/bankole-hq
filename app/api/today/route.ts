@@ -4,6 +4,11 @@ import { recentHqEvents, syncStatuses } from "@/lib/server/hq-live";
 export const runtime = "nodejs";
 
 export async function GET() {
+ try{return await overview()}catch{
+ return NextResponse.json({error:"HQ data connection is unavailable."},{status:503,headers:{"Cache-Control":"private, no-store"}});
+ }
+}
+async function overview(){
  if (!process.env.DATABASE_URL) return NextResponse.json({error:"HQ data connection is unavailable."},{status:503});
  const [ventures,tasks,leads,deals,opportunities,approvals,revenue]=await Promise.all([
   prisma.venture.findMany({select:{id:true,name:true,status:true}}),
