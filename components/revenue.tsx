@@ -200,6 +200,23 @@ function merge(rows:Row[],raw:string){
  }
  return result;
 }
+function catalog(batch?:Row[]):Promise<Row[]> {
+ return new Promise((resolve,reject)=>{
+ const req=indexedDB.open("bankole-commercial",1);
+ req.onupgradeneeded=()=>req.result.createObjectStore("prospects",{keyPath:["brand","url"]});
+ req.onerror=()=>reject(req.error);
+ req.onblocked=()=>reject(Error("Database busy"));
+ req.onsuccess=()=>{
+ const db=req.result;
+ const tx=db.transaction("prospects",batch?"readwrite":"readonly");
+ const table=tx.objectStore("prospects");
+ if(batch)for(const row of batch)table.put(row);
+ const all=table.getAll();
+ tx.oncomplete=()=>{db.close();resolve(all.result)};
+ tx.onabort=()=>{db.close();reject(tx.error)};
+ };
+ })
+}
 export default function Revenue(){
  const [rows,set]=useState(initial),[brand,select]=useState(""),[stage,filter]=useState(""),[input,type]=useState(""),[msg,say]=useState(""),[ready,start]=useState(false);
  useEffect(()=>{try{set(merge(merge([],localStorage.getItem(storage)??"[]"),JSON.stringify(initial)));start(true)}catch{say("Stored queue unavailable. Export before leaving.")}},[]);
@@ -208,6 +225,34 @@ export default function Revenue(){
  catch{say("Not saved. Export before leaving.")} set(data)
  }
  function update(row:Row,patch:Partial<Row>){save(rows.map(x=>x===row?{...x,...patch}:x))}
+ const [sync,report]=useState("Connecting to prospect feed…"),[refresh,retry]=useState(0),[privateView,showPrivate]=useState(false);
+ const sheet="https://docs.google.com/spreadsheets/d/1Bjnv5wHHMrCVbCbLzaN4Ds06LQwvnkLNUktpsGUolxc";
+ useEffect(()=>{
+ let off=false,busy=false;
+ const append=(batch:Row[])=>{if(!off)set(prev=>merge(prev,JSON.stringify(batch)))};
+ async function pull(){
+ if(busy||off)return;
+ busy=true;
+ try{
+ const response=await fetch("/hq-prospects.json",{cache:"no-store",signal:AbortSignal.timeout(18000)});
+ if(!response.ok)throw Error();
+ const raw=await response.json();
+ if(!Array.isArray(raw)||raw.some(x=>!x||Object.keys(x).some(k=>!Object.keys(seed[0]).includes(k))))throw Error();
+ const batch=merge([],JSON.stringify(raw));
+ if(new Set(batch.map(x=>x.brand)).size!==brands.length)throw Error();
+ if(off)return;
+ append(batch);
+ let cached=true;
+ try{await catalog(batch)}catch{cached=false}
+ if(!off)report("Public research · "+batch.length+" records across "+brands.length+" businesses · Checked "+new Date().toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/London"})+" UK"+(cached?"":" · Offline copy unavailable"));
+ }catch{if(!off)report("Feed unavailable · Showing saved research")}
+ finally{busy=false}
+ }
+ void catalog().then(append).catch(()=>{});void pull();
+ const interval=setInterval(pull,900000);
+ window.addEventListener("focus",pull);
+ return ()=>{off=true;clearInterval(interval);window.removeEventListener("focus",pull)};
+ },[refresh]);
  const today=new Date().toLocaleDateString("sv-SE",{timeZone:"Europe/London"});
  const active=(r:Row)=>!stages.slice(5).includes(r.stage);
  const late=(r:Row)=>active(r)&&r.follow&&r.follow<=today;
@@ -230,6 +275,9 @@ export default function Revenue(){
  return <section className="bq" aria-label="Commercial operations">
  <div className="bqTop"><div><small>BANKOLE HQ / SALES</small><h2>Commercial operations</h2></div>
  <button className="bqMain" aria-expanded={open} onClick={()=>toggle(!open)}>{open?"Hide queue −":"View queue →"}</button></div>
+ <div className="bqLine"><span role="status">{sync}</span><div><button onClick={()=>{report("Checking feed…");retry(refresh+1)}}>Sync now</button>{" "}<button aria-expanded={privateView} onClick={()=>showPrivate(!privateView)}>{privateView?"Hide private inbox":"Private inbox"}</button></div></div>
+ {privateView&&<div><p>Incoming records from seven connected sources. Sign in with your Google account to view the restricted register. If the preview is blocked, <a href={sheet+"/edit"} target="_blank" rel="noreferrer">open the inbox in Google Sheets ↗</a>.</p>
+ <iframe title="Restricted inbound register" referrerPolicy="no-referrer" src={sheet+"/preview"} style={{width:"100%",height:"46vh",border:"1px solid #dae8f3",borderRadius:12}}/></div>}
  <div className="bqStats">{[["","All records"],["Review","To review"],["Deadline","Open deadlines"],["Due","Follow-ups due"]].map(([v,label])=><button key={v} aria-pressed={stage===v} onClick={()=>{search("");choose(v)}}><strong>{scope.filter(x=>matches(x,v)).length}</strong>{label}</button>)}</div>
  <div className="bqLine"><span>{brand||brands.length+" businesses"} · {scope.filter(x=>x.stage==="Won").length} won</span><span>{money(sum("cash"))} collected · {money(sum("cash")-sum("cost"))} after costs</span></div>
  {open&&<>
@@ -247,14 +295,14 @@ export default function Revenue(){
  <span className={late(x)||expired(x)?"bqAlert":""}>{follow?"Follow up":x.due?(expired(x)?"Expired":"Deadline"):"No date"}<em>{follow?date(x.follow):x.due?date(x.due):""}</em></span><span aria-hidden>›</span></button>})}
  {!list.length&&<p>No matching records. Reset the filters to see all businesses.</p>}
  <div className="bqLine"><span>{list.length?index*5+1:0}–{Math.min(list.length,index*5+5)} of {list.length} records</span><div><button disabled={!index} onClick={()=>go(index-1)}>Previous</button> <button disabled={index>=last} onClick={()=>go(index+1)}>Next</button></div></div>
- <p>Saved on this browser only. No outreach is sent from this queue.</p>
+ <p>Public research updates automatically. Sales edits stay on this browser. No outreach is sent.</p>
  <details><summary>Import &amp; backup</summary>
  <button onClick={()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(rows)],{type:"application/json"}));a.download="HQ-"+today+".json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}}>Export all</button>
  
  <p>Paste a JSON array. Existing organisation or source within the same brand wins. Required fields include brand, org, kind, evidence, next, url, seen and due (empty if unknown).</p>
  <textarea aria-label="Paste records" value={input} onChange={e=>type(e.target.value)}/>
  <button onClick={()=>{try{const d=merge(rows,input);save(d);type("")}catch{say("Invalid batch. Nothing imported.")}}}>Add new records</button>
- <button onClick={()=>{try{const d=merge([],input);if(d.length&&window.confirm("Replace all local progress with this backup?")){save(merge(d,JSON.stringify(initial)));type("")}}catch{say("Invalid backup. Nothing changed.")}}}>Restore backup</button></details>
+ <button onClick={()=>{try{const d=merge([],input);if(d.length&&window.confirm("Replace all local progress with this backup?")){save(merge(d,JSON.stringify(initial)));retry(refresh+1);type("")}}catch{say("Invalid backup. Nothing changed.")}}}>Restore backup</button></details>
  
  <div role="status">{msg}</div></>}
  <dialog ref={modal} aria-label="Opportunity details" onClose={()=>pick("")}>
