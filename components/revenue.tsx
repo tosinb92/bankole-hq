@@ -217,7 +217,7 @@ function catalog(batch?:Row[]):Promise<Row[]> {
  };
  })
 }
-export default function Revenue({feedVersion=0,limited=false}:{feedVersion?:number;limited?:boolean}={}){
+export default function Revenue({feedVersion=0,limited=false,portfolio=false}:{feedVersion?:number;limited?:boolean;portfolio?:boolean}={}){
  const [rows,set]=useState(initial),[brand,select]=useState(""),[stage,filter]=useState(""),[input,type]=useState(""),[msg,say]=useState(""),[ready,start]=useState(false);
  useEffect(()=>{try{set(merge(merge([],localStorage.getItem(storage)??"[]"),JSON.stringify(initial)));start(true)}catch{say("Stored queue unavailable. Export before leaving.")}},[]);
  function save(data:Row[]){
@@ -257,7 +257,7 @@ export default function Revenue({feedVersion=0,limited=false}:{feedVersion?:numb
  const active=(r:Row)=>!stages.slice(5).includes(r.stage);
  const late=(r:Row)=>active(r)&&r.follow&&r.follow<=today;
  const expired=(r:Row)=>r.due&&r.due<today;
- const rank=(r:Row)=>!active(r)?9:late(r)?0:expired(r)?8:r.due?1:["Buyer request","Application"].includes(r.kind)?2:3;
+ const rank=(r:Row)=>!active(r)?9:late(r)?0:expired(r)?8:r.due?1:verified(r)?2:3;
  const scope=rows.filter(r=>!brand||r.brand===brand);
 
  const [query,search]=useState(""),[page,go]=useState(0),[key,pick]=useState(""),[open,toggle]=useState(false);
@@ -267,24 +267,33 @@ export default function Revenue({feedVersion=0,limited=false}:{feedVersion?:numb
  const date=(v:string)=>new Date(v+"T12:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"Europe/London"});
  const money=(v:number)=>v.toLocaleString("en-GB",{style:"currency",currency:"GBP",minimumFractionDigits:0,maximumFractionDigits:2});
  const sum=(k:"cash"|"cost")=>scope.reduce((n,x)=>n+Number(x[k]),0);
- const matches=(x:Row,v:string)=>!v||v===x.stage||(v==="Due"&&late(x))||(v==="Deadline"&&active(x)&&x.due&&!expired(x));
+ const verified=(x:Row)=>x.brand!=="Tosin Bankole"&&x.evidence.startsWith("Verified signal · ")&&!expired(x);
+ const daily=(x:Row)=>verified(x)&&x.seen===today;
+ const total=rows.filter(daily).length;
+ const channels=brands.map(b=>({b,n:rows.filter(x=>x.brand===b&&daily(x)).length})).sort((a,b)=>b.n-a.n);
+ const [more,expand]=useState(false);
+ const matches=(x:Row,v:string)=>!v||(v==="Today"&&daily(x))||(v==="Buyer"&&verified(x)&&x.kind==="Buyer request")||(v==="Routes"&&verified(x)&&["Partner","Application"].includes(x.kind))||v===x.stage||(v==="Due"&&late(x))||(v==="Deadline"&&active(x)&&x.due&&!expired(x));
  const list=scope.filter(x=>matches(x,stage)&&[x.brand,x.org,x.kind,x.evidence].join(" ").toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>rank(a)-rank(b)||a.due.localeCompare(b.due));
  const priorities=list.filter(x=>active(x)&&!expired(x)).slice(0,3);
- const last=Math.max(0,Math.ceil(list.length/5)-1),index=Math.min(page,last);
+ const last=Math.max(0,Math.ceil(list.length/10)-1),index=Math.min(page,last);
  function choose(v:string){filter(v);go(0);toggle(true)}
  function reset(){select("");search("");choose("")}
- return <section className="bq" aria-label="Commercial operations">
+ if(portfolio&&!open)return <section className="bq"><div className="bqLine"><b>Sales coverage · {brands.length} businesses</b><span role="status">{sync}</span></div><p>Select a business to review opportunities. Counts include research and saved records.</p><div className="hqPortfolio">{channels.map(({b,n})=>{const pool=rows.filter(x=>x.brand===b);return <button key={b} onClick={()=>{select(b);search("");choose("")}}><span>{b}</span><strong>{pool.length}</strong><em>{n} qualified today · {pool.filter(late).length} follow-ups due</em><progress value={pool.length} max={Math.max(1,...brands.map(k=>rows.filter(x=>x.brand===k).length))}/></button>})}</div></section>; return <section className="bq" aria-label="Commercial operations">
  <div className="bqTop"><div><small>BANKOLE HQ / SALES</small><h2>Commercial operations</h2></div>
- <button className="bqMain" aria-expanded={open} onClick={()=>toggle(!open)}>{open?"Hide queue −":"View queue →"}</button></div>
+ <button className="bqMain" aria-expanded={open} onClick={()=>toggle(!open)}>{portfolio?"All businesses ←":open?"Hide queue −":"View queue →"}</button></div>
  <div className="bqLine"><span role="status">{sync}</span><div><button onClick={()=>{report("Checking feed…");retry(refresh+1)}}>Sync now</button>{" "}<button aria-expanded={privateView} onClick={()=>showPrivate(!privateView)}>{privateView?"Hide private inbox":"Private inbox"}</button></div></div>
  {privateView&&<div><p>Incoming records from seven connected sources. Sign in with your Google account to view the restricted register. If the preview is blocked, <a href={sheet+"/edit"} target="_blank" rel="noreferrer">open the inbox in Google Sheets ↗</a>.</p>
  <iframe title="Restricted inbound register" referrerPolicy="no-referrer" src={sheet+"/preview"} style={{width:"100%",height:"46vh",border:"1px solid #dae8f3",borderRadius:12}}/></div>}
- <div className="bqStats">{[["","All records"],["Review","To review"],["Deadline","Open deadlines"],["Due","Follow-ups due"]].map(([v,label])=><button key={v} aria-pressed={stage===v} onClick={()=>{search("");choose(v)}}><strong>{scope.filter(x=>matches(x,v)).length}</strong>{label}</button>)}</div>
- <div className="bqLine"><span>{brand||brands.length+" businesses"} · {scope.filter(x=>x.stage==="Won").length} won</span><span>{money(sum("cash"))} collected · {money(sum("cash")-sum("cost"))} after costs</span></div>
- {!open&&limited&&<div style={{marginTop:20}}>
- <small>Next actions · {brand||"All businesses"}</small>
- {priorities.map(x=><button key={id(x)} className="bqItem" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,width:"100%",textAlign:"left",marginTop:8,overflowWrap:"anywhere"}} onClick={()=>{pick(id(x));modal.current?.showModal()}}>
- <span><b>{x.org}</b><em>{x.brand} · {x.kind}{late(x)?" · Follow-up due":x.due?" · Due "+date(x.due):""}</em><span>{x.next}</span></span><span aria-hidden>›</span></button>)}
+ <div className="hqTarget"><div><small>DAILY QUALIFICATION · UK</small><h3>{total} <span>/ 100</span></h3><progress aria-label="Daily lead target" value={Math.min(total,100)} max={100}/><p>{total>=100?"Daily target met":(100-total)+" more needed"} · All businesses</p>
+ <button onClick={()=>{select("");search("");choose("Today")}}>See today’s leads →</button></div>
+ <div><div className="hqBy"><b>New by business</b><button onClick={()=>expand(!more)}>{more?"Show less":"All 14"}</button></div>
+ {channels.slice(0,more?14:4).map(({b,n})=><button key={b} className="hqBar" onClick={()=>{select(b);search("");choose("Today")}}><span>{b}</span><progress max={channels[0].n||1} value={n}/><b>{n}</b></button>)}</div></div>
+ <div className="bqStats">{[["","All records"],["Buyer","Buyer requests"],["Routes","Open invitations"],["Due","Follow-ups due"]].map(([v,label])=><button key={v} aria-pressed={stage===v} onClick={()=>{search("");choose(v)}}><strong>{scope.filter(x=>matches(x,v)).length}</strong>{label}</button>)}</div>
+ <p className="hqNote">Qualified means a current, evidenced opportunity with a contact route. Includes supplier applications, vacancies and partner invitations. Media invitations are excluded. Buyer requests are counted separately.</p><div className="bqLine"><span>{brand||brands.length+" businesses"} · {scope.filter(x=>x.stage==="Won").length} won</span><span>{money(sum("cash"))} collected · {money(sum("cash")-sum("cost"))} after costs</span></div>
+ {!open&&<div className="hqNext">
+ <small>Priority actions · {brand||"All businesses"}</small>
+ {priorities.map(x=><button key={id(x)} className="hqTask" onClick={()=>{pick(id(x));modal.current?.showModal()}}>
+ <span><b>{x.org}</b><em>{x.brand}</em></span><span className="hqWhen">{late(x)?"Follow up":x.due?date(x.due):x.kind}</span><span className="hqWhat">{x.next}</span><span aria-hidden>›</span></button>)}
  {!priorities.length&&<p>No open actions match your filters.</p>}
  </div>}
  {limited&&<details style={{marginTop:16}}><summary>About this view</summary><p>Public prospects and browser-saved edits are shown here. Private source records are in Private inbox. The original HQ database is offline, so any tasks and deals below are from the last successful refresh.</p></details>}
@@ -292,17 +301,17 @@ export default function Revenue({feedVersion=0,limited=false}:{feedVersion?:numb
  <div className="bqFilter">
  <input type="search" aria-label="Search records" placeholder="Search company or service" value={query} onChange={e=>{search(e.target.value);go(0)}}/>
  <select aria-label="Business" value={brand} onChange={e=>{select(e.target.value);go(0)}}><option value="">All businesses</option>{brands.map(b=><option key={b}>{b}</option>)}</select>
- <select aria-label="Stage" value={stage} onChange={e=>choose(e.target.value)}><option value="">All stages</option><option value="Due">Follow-ups due</option><option value="Deadline">Open deadlines</option>{stages.map(b=><option key={b}>{b}</option>)}</select>
+ <select aria-label="Stage" value={stage} onChange={e=>choose(e.target.value)}><option value="">All stages</option><option value="Today">Qualified today</option><option value="Buyer">Buyer requests</option><option value="Routes">Open invitations</option><option value="Due">Follow-ups due</option><option value="Deadline">Open deadlines</option>{stages.map(b=><option key={b}>{b}</option>)}</select>
  <button onClick={reset}>Reset</button></div>
  <div className="bqGrid bqLabels"><span>Organisation / Business</span><span>Opportunity</span><span>Stage</span><span>Next date</span><span/></div>
- {list.slice(index*5,index*5+5).map(x=>{
+ {list.slice(index*10,index*10+10).map(x=>{
  const follow=active(x)&&x.follow&&(!x.due||expired(x)||x.follow<=x.due);
  return <button key={id(x)} className="bqGrid bqItem" onClick={()=>{pick(id(x));modal.current?.showModal()}}>
- <span><b>{x.org}</b><em>{x.brand}</em></span><span>{x.kind==="Fit"?"Potential fit":x.kind}</span>
+ <span><b>{x.org}</b><em>{x.brand}</em></span><span>{verified(x)?x.kind+" ✓":x.kind+" · Review"}</span>
  <span><i data-won={x.stage==="Won"}>{x.stage}</i></span>
  <span className={late(x)||expired(x)?"bqAlert":""}>{follow?"Follow up":x.due?(expired(x)?"Expired":"Deadline"):"No date"}<em>{follow?date(x.follow):x.due?date(x.due):""}</em></span><span aria-hidden>›</span></button>})}
  {!list.length&&<p>No matching records. Reset the filters to see all businesses.</p>}
- <div className="bqLine"><span>{list.length?index*5+1:0}–{Math.min(list.length,index*5+5)} of {list.length} records</span><div><button disabled={!index} onClick={()=>go(index-1)}>Previous</button> <button disabled={index>=last} onClick={()=>go(index+1)}>Next</button></div></div>
+ <div className="bqLine"><span>{list.length?index*10+1:0}–{Math.min(list.length,index*10+10)} of {list.length} records</span><div><button disabled={!index} onClick={()=>go(index-1)}>Previous</button> <button disabled={index>=last} onClick={()=>go(index+1)}>Next</button></div></div>
  <p>Public research updates automatically. Sales edits stay on this browser. No outreach is sent.</p>
  <details><summary>Import &amp; backup</summary>
  <button onClick={()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(rows)],{type:"application/json"}));a.download="HQ-"+today+".json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}}>Export all</button>
@@ -317,7 +326,7 @@ export default function Revenue({feedVersion=0,limited=false}:{feedVersion?:numb
  <div className="bqLine"><small>{r?.brand}</small><button onClick={()=>modal.current?.close()}>Close ×</button></div>
  {r&&<><h2>{r.org}</h2><p>{r.kind} · Found {date(r.seen)} {r.due&&" · "+(expired(r)?"Expired ":"Deadline ")+date(r.due)}</p>
  <div className="bqAction"><b>Next step</b><p>{r.next}</p></div>
- <p>{r.evidence}</p><a href={r.url} target="_blank" rel="noreferrer">Check source ↗</a>
+ <p>{r.evidence.replace("Verified signal · ","")}</p><a href={r.url} target="_blank" rel="noreferrer">Check source ↗</a>
  <div className="bqEdit">
  <label>Sales stage<select value={r.stage} onChange={e=>update(r,{stage:e.target.value})}>{stages.map(v=><option key={v}>{v}</option>)}</select></label>
  <label>Follow up<input type="date" value={r.follow} onChange={e=>update(r,{follow:e.target.value})}/></label>

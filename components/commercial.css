@@ -45,3 +45,26 @@
 .bq .bqFilter input,.bq .bqFilter select:first-of-type{grid-column:1/-1}
 }
 @media(max-width:440px){.bq .bqEdit{grid-template-columns:1fr}.bq dialog{padding:16px}}
+.bq .hqTarget{display:grid;grid-template-columns:minmax(215px,1fr) 2fr;gap:20px;margin:18px 0}
+.bq .hqTarget>div{padding:16px;border-radius:16px;background:#f5f8fc}
+.bq .hqTarget>div:first-child{background:linear-gradient(115deg,#112e55,#135899);color:white}
+.bq .hqTarget small,.bq .hqTarget p{color:#d9eaff}
+.bq .hqTarget h3{font-size:34px;letter-spacing:-1px;margin:4px 0}
+.bq .hqTarget h3 span{font-size:19px;color:#c2ddfc}
+.bq .hqTarget progress{width:100%;height:8px;accent-color:#2574ca;min-width:0;border:0;background:#d8e3ee;border-radius:6px;overflow:hidden}
+.bq progress::-webkit-progress-bar{background:#dae5f1}.bq progress::-webkit-progress-value{background:#2776cc;border-radius:5px}
+.bq .hqTarget>div:first-child progress::-webkit-progress-value{background:#39d6bd}
+.bq .hqTarget>div:first-child button{color:#174f84;border:0;min-height:36px}
+.bq .hqBy{display:flex;align-items:center;justify-content:space-between}
+.bq .hqBy button{padding:4px 10px;min-height:32px;color:#135891}
+.bq .hqBar,.bq .hqTask{display:grid;width:100%;align-items:center;gap:12px;background:transparent;border:0;min-height:36px;text-align:left;font-size:13px;padding:6px 0;line-height:1.4}
+.bq .hqBar{grid-template-columns:minmax(0,1.4fr) 1fr 30px}
+.bq .hqBar b{text-align:right}
+.bq .hqNote{font-size:12px;line-height:1.45;margin:10px 0}
+.bq .hqNext{margin-top:20px}
+.bq .hqNext .hqTask{grid-template-columns:1.25fr 120px 2fr 14px;border-top:1px solid #e3ebf3;border-radius:0;padding:13px 4px;margin-top:5px}
+.bq .hqTask span,.bq .hqBar span{font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.bq .hqTask .hqWhat{font-weight:500;color:#375370}
+.bq .hqTask .hqWhen{font-size:12px;background:#e8effc;color:#174e90;text-align:center;border-radius:20px;padding:5px 8px}
+@container(max-width:740px){.bq .hqTarget{grid-template-columns:1fr;gap:8px}.bq .hqNext .hqTask{grid-template-columns:1fr auto}.bq .hqTask .hqWhat{grid-column:1/-1}.bq .hqTask span:last-child{display:none}}
+.bq .hqPortfolio{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}.bq .hqPortfolio button{padding:18px;text-align:left;border:1px solid #d9e5f0;background:#f7fbff}.bq .hqPortfolio button span{font-size:15px;display:block;line-height:1.45;color:#194572}.bq .hqPortfolio button strong{margin:10px 0 3px}.bq .hqPortfolio progress{width:100%;height:6px;margin-top:12px;border:0;border-radius:5px;overflow:hidden}
